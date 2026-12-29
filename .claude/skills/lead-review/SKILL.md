@@ -59,7 +59,8 @@ to set. When a `gh` command below is refused, use the REST form in AGENTS.md →
    ```
    Keep the entries whose `user.login` equals `$LEAD` (ignore case). New
    means that this side has not answered it: no later reply in that thread,
-   and its id is in no earlier `[lead response r<n>]`. Anyone else's comment
+   and its id is in no earlier `[lead response r<n>]`. Note where each id
+   comes from: the answer goes to a different place (step 7). Anyone else's comment
    is not the lead's: judge it as `code-review` → *External reviewer bot*
    says, or show it to the author when a person wrote it.
 
@@ -91,10 +92,13 @@ to set. When a `gh` command below is refused, use the REST form in AGENTS.md →
    already read. With `touchpoint-diff: on`, first show the author the
    finished change and wait for their yes (`start` step 7 → *Touchpoint*),
    also when the feedback touchpoint is `auto`.
-7. **Answer each comment** in its own thread, one or two lines, in the
-   language the lead used: `Done in <short sha>: <what changed>`, or the
-   answer the author accepted.
+7. **Answer each comment**, one or two lines, in the language the lead used:
+   `Done in <short sha>: <what changed>`, or the answer the author accepted.
+   A comment on a line is answered in its thread. A review summary or a
+   general comment has no thread: answer all of them in one PR comment
+   (`gh pr comment <PR>`), each with the link to the original.
    ```bash
+   # only for ids that came from pulls/<PR>/comments
    gh api -X POST "repos/{owner}/{repo}/pulls/<PR>/comments/<comment id>/replies" -f body='…'
    ```
    Do not resolve the lead's threads: closing them is the lead's call.

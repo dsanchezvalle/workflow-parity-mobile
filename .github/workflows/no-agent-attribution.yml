@@ -77,7 +77,7 @@ jobs:
           fi
           for ref in "${refs[@]}"; do
             doc=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPO/contents/CLAUDE.md?ref=$ref" 2>/dev/null) || doc=""
-            policy=$(tr -d '\r' <<< "$doc" | sed -nE 's/^[[:space:]]*([-*][[:space:]]+)?`?agent-attribution:[[:space:]]*([^`]*)`?[[:space:]]*$/=\2/p' | sed -E 's/[[:space:]]+$//')
+            policy=$(tr -d '\r' <<< "$doc" | sed -nE 's/^[[:space:]]*([-*][[:space:]]+)?`?agent-attribution:[[:space:]]*@?([^`]*)`?[[:space:]]*$/=\2/p' | sed -E 's/[[:space:]]+$//')
             [ -z "$policy" ] || break
           done
           # Only one plain `warn` relaxes it: a repeated or invalid line still blocks.
