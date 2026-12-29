@@ -1,6 +1,7 @@
 # CORE: agnostic
 # Opens a PR automatically when a feature/fix/etc. branch is pushed.
-# Extracts the issue number from the branch name (e.g. feat/123-add-foo -> #123).
+# Extracts the issue number from the branch name (e.g. feat/123-add-foo -> #123)
+# and closes it, plus the members of its delivery group, if any.
 name: Auto PR
 
 on:
@@ -44,6 +45,7 @@ jobs:
           BRANCH: ${{ steps.meta.outputs.branch }}
           TYPE: ${{ steps.meta.outputs.type }}
           ISSUE: ${{ steps.meta.outputs.issue }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           if gh pr view "$BRANCH" --json number >/dev/null 2>&1; then
@@ -55,6 +57,7 @@ jobs:
           # actions/checkout@v4 with fetch-depth: 0 fetches all branches in the
           # common case, but be defensive in case the runner state diverges.
           git fetch origin develop:refs/remotes/origin/develop 2>/dev/null || true
+          git fetch origin "$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH" 2>/dev/null || true
 
           # Pre-compute the first commit subject and the commit count of
           # this branch (since it diverged from develop). These two values
@@ -135,15 +138,60 @@ jobs:
 
           BODY="Automated PR for branch \`$BRANCH\`."
           if [ -n "$ISSUE" ]; then
-            BODY="$BODY"$'\n\n'"Closes #$ISSUE."
+            # A delivery group (AGENTS.md → Macro triage) closes every
+            # member: the branch issue first, then the members listed in its
+            # latest `[delivery group]` comment. The script is taken from the
+            # default branch, never from the pushed branch: this job holds a
+            # write token. Any failure falls back to the branch issue alone.
+            MEMBERS="$ISSUE"
+            if git show "origin/$DEFAULT_BRANCH:.github/scripts/epic.sh" > "$RUNNER_TEMP/epic.sh" 2>/dev/null; then
+              MEMBERS="$(bash "$RUNNER_TEMP/epic.sh" group "$ISSUE" 2>/dev/null)" || MEMBERS="$ISSUE"
+            fi
+            [ -n "$MEMBERS" ] || MEMBERS="$ISSUE"
+            CLOSES=""
+            for N in $MEMBERS; do
+              CLOSES="$CLOSES"$'\n'"Closes #$N."
+            done
+            BODY="$BODY"$'\n'"$CLOSES"
           fi
           # Leave a placeholder section for the `start` skill's verification
           # summary. Without it the start contract (1–3 line verification
           # summary in the PR body) has no slot to fill — the body is
           # static. start posts its summary into this slot via `gh pr edit`.
           BODY="$BODY"$'\n\n'"## Verification"$'\n\n'"<!-- start fills here -->"
-          gh pr create \
-            --base develop \
-            --head "$BRANCH" \
-            --title "$TITLE" \
-            --body "$BODY"
+
+          # Team mode (CLAUDE.md → Team and touchpoints): the PR opens as a
+          # draft for its author, who later asks the tech lead to review it.
+          # Settings are read as data from the default branch, and from the
+          # pushed branch only while the default one does not have them yet
+          # (the PR that installs this workflow).
+          # A repeated or invalid line counts as team, as in workflow-config.sh.
+          setting() {
+            local ref value
+            for ref in "origin/$DEFAULT_BRANCH" HEAD; do
+              value="$(git show "$ref:CLAUDE.md" 2>/dev/null | tr -d '\r' \
+                | sed -nE "s/^[[:space:]]*([-*][[:space:]]+)?\`?$1:[[:space:]]*@?([^\`]*)\`?[[:space:]]*\$/\2/p" \
+                | sed -E 's/[[:space:]]+$//')" || value=""
+              if [ -n "$value" ]; then printf '%s\n' "$value"; return 0; fi
+            done
+          }
+          MODE="$(setting delivery-mode | tr '[:upper:]' '[:lower:]')"
+          case "$MODE" in
+            ""|solo) MODE=solo ;;
+            team) ;;
+            *) echo "::warning::CLAUDE.md: delivery-mode is invalid or repeated; using team."; MODE=team ;;
+          esac
+          CREATE=(gh pr create --base develop --head "$BRANCH" --title "$TITLE" --body "$BODY")
+          if [ "$MODE" != "team" ]; then
+            "${CREATE[@]}"
+            exit 0
+          fi
+          if ! "${CREATE[@]}" --draft; then
+            echo "::warning::could not open a draft PR; trying a regular one."
+            "${CREATE[@]}"
+          fi
+          AUTHOR="$(setting author)"
+          if [[ "$AUTHOR" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] && [ "$AUTHOR" != "none" ]; then
+            gh pr edit "$BRANCH" --add-assignee "$AUTHOR" \
+              || echo "::warning::could not assign the PR to $AUTHOR."
+          fi

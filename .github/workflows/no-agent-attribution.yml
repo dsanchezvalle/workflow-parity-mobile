@@ -1,0 +1,127 @@
+# CORE: agnostic
+# Keep AI agents out of a repo's authorship and their signatures out of its
+# history. Naming an agent as a subject is always fine.
+#
+# FAILS:
+#   - a commit whose author, committer or co-author is an AI agent (Claude,
+#     Codex, ChatGPT, Copilot, Cursor, Gemini, Jules, Devin, Aider), by name
+#     or by the address the tool uses; also a co-author line in the PR text,
+#     which a squash merge can copy into the commit;
+#   - a signature in the title, body or a commit message: a line of its own
+#     such as "Generated with/by <agent>", `Claude-Session:`, or a link to a
+#     Claude Code session or a Codex task.
+#   People always pass, whatever their name ("Jean-Claude", "Codex Dupont").
+# WARNS only:
+#   - a branch under an agent's prefix (`claude/…`, `codex/…`): cloud sessions
+#     name their own branch, and it is gone after the merge;
+#   - the same words inside a sentence or a quote, in case it is a signature.
+#
+# `agent-attribution: warn` in CLAUDE.md turns every failure into a warning,
+# for a team that is fine with these marks. Read from the base branch, so a PR
+# cannot switch its own check off; from the PR only while the base branch has
+# no such line yet.
+#
+# Prevention lives elsewhere: `.claude/settings.json` turns Claude Code's
+# attribution off where that file is read, `.claude/rules/authorship.md`
+# covers the cloud sessions that do not read it, and Codex's switch is
+# `commit_attribution = ""` in `~/.codex/config.toml`. See "Agent attribution
+# that slipped through" in AGENTS.md for the fix path.
+#
+# Light by design: no checkout, no dependencies, never rewrites anything.
+name: No agent attribution
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    name: No agent attribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Scan branch, PR text, commit messages and commit identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          shopt -s nocasematch
+
+          branch='^(claude|codex|chatgpt|copilot|cursor|gemini|jules|devin|aider)/'
+          # People. A bare agent name counts; "Claude Dupont" does not.
+          name='(claude( (code|ai|opus|sonnet|haiku|fable)([^[:alpha:]<][^<]*)?)?|((openai|chatgpt) )?codex|chatgpt|(github )?copilot|cursor( agent)?|gemini( (cli|code assist))?|jules|devin( ai)?|aider)'
+          bot='(claude|copilot|copilot-swe-agent|chatgpt-codex-connector|devin-ai-integration|gemini-code-assist|google-labs-jules|cursor)\[bot\]'
+          email='<(noreply@(anthropic|openai)\.com|noreply@aider\.chat|cursoragent@cursor\.com|([0-9]+\+)?(copilot|claude)@users\.noreply\.github\.com)>'
+          agent="^[[:space:]]*$name[[:space:]]*(<|\$)|$bot|$email"
+          trailer='^[[:space:]]*(co-authored|signed-off|assisted|generated)-by[[:space:]]*:(.*)$'
+          # A signature is a line of its own or links the tool, so prose about one passes.
+          pad='([^[:alnum:]`"]|</?[a-z]+>)*'
+          tool='(claude( (code|ai|(opus|sonnet|haiku|fable)( [0-9.]+)?))?|(openai )?codex|chatgpt|(github )?copilot|cursor|gemini( (cli|code assist))?|jules|devin|aider)'
+          footer="^$pad(generated|created|written|authored|made|built) (with|by|using) \[?$tool(\]\(|$pad\$)"
+          link='https://(claude\.ai/code/session_|chatgpt\.com/codex/tasks/)'
+          session="^[[:space:]]*claude-session:|^[^[:alnum:]\`\"]*$link|^$pad\[[^]]*\]\($link[^)]*\)$pad\$"
+          # The same marks anywhere in a line: only worth a look.
+          loose='claude-session:|generated (with|by) \[?(claude code|(openai )?codex)|https://(claude\.ai/code/session_|chatgpt\.com/codex/tasks/)|co-authored-by:[^<]*<noreply@(anthropic|openai)\.com>'
+
+          pr=$(gh api "repos/$REPO/pulls/$PR")
+          policy=""
+          for ref in "$(jq -r .base.sha <<< "$pr")" "$(jq -r .head.sha <<< "$pr")"; do
+            doc=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPO/contents/CLAUDE.md?ref=$ref" 2>/dev/null) || doc=""
+            policy=$(tr -d '\r' <<< "$doc" | sed -nE 's/^[[:space:]]*([-*][[:space:]]+)?`?agent-attribution:[[:space:]]*([^`]*)`?[[:space:]]*$/\2/p' | sed -E 's/[[:space:]]+$//')
+            [ -z "$policy" ] || break
+          done
+          # Only one plain `warn` relaxes it: a repeated or invalid line still blocks.
+
+          # Not pulls/N/commits: that list stops at 250, and a release can be longer.
+          range=$(jq -r '"\(.base.sha)...\(.head.sha)"' <<< "$pr")
+          commits=$(gh api --paginate "repos/$REPO/compare/$range?per_page=100" | jq -s '{total: .[0].total_commits, list: map(.commits[])}')
+          if ! jq -e '.total > 0 and .total == (.list | length)' <<< "$commits" > /dev/null; then
+            echo "::error::GitHub did not list every commit, so they cannot all be checked. Run this again."
+            exit 1
+          fi
+
+          # One row per thing to check: where, kind, text (tabs as spaces, or @tsv would escape them).
+          rows=$(
+            set -e
+            jq -r '["Branch", "branch", .head.ref],
+              (["PR title", .title], ["PR body", .body // ""] | .[0] as $where | .[1] | splits("\r?\n") | [$where, "text", .])
+              | map(gsub("\t"; " ")) | @tsv' <<< "$pr"
+            jq -r '.list[] | "Commit \(.sha[:7])" as $where | .commit
+              | ["\($where) author", "person", "\(.author.name) <\(.author.email)>"],
+                ["\($where) committer", "person", "\(.committer.name) <\(.committer.email)>"],
+                (.message | splits("\r?\n") | [$where, "text", .])
+              | map(gsub("\t"; " ")) | @tsv' <<< "$commits"
+          )
+
+          fail=0
+          while IFS=$'\t' read -r where kind text; do
+            level=pass
+            case $kind in
+              branch) if [[ $text =~ $branch ]]; then level=warning; fi ;;
+              person) if [[ $text =~ $agent ]]; then level=error; fi ;;
+              text)
+                if [[ $text =~ $trailer ]]; then
+                  person=${BASH_REMATCH[2]}
+                  if [[ $person =~ $agent ]]; then level=error; fi
+                elif [[ $text =~ $footer || $text =~ $session ]]; then level=error
+                elif [[ $text =~ $loose ]]; then level=warning
+                fi ;;
+            esac
+            if [[ $level == error && $policy == warn ]]; then level=warning; fi
+            case $level in
+              error) echo "::error::$where credits an AI agent: $text"; fail=1 ;;
+              warning) echo "::warning::$where mentions an AI agent mark; not blocking: $text" ;;
+            esac
+          done <<< "$rows"
+
+          if [ "$fail" -ne 0 ]; then
+            echo "Text: edit the pull request. Commits: reword or re-commit them under your own name on this branch, then push with --force-with-lease."
+            echo "See \"Agent attribution that slipped through\" in AGENTS.md."
+          fi
+          exit "$fail"

@@ -1,7 +1,6 @@
-<!-- ADAPTER: claude -->
 ---
 name: deploy-pipeline
-description: Run the pre-deploy checklist for Node 20 + static site (HTML/CSS/JS). Use when the user says "ready to deploy", "deploy checklist", or before merging a release PR to main.
+description: Run the pre-deploy checklist for Node 20 + static site. Use when the user says "ready to deploy", "deploy checklist", or before merging a release PR to main.
 ---
 
 # deploy-pipeline
@@ -21,7 +20,7 @@ Stack-aware pre-deploy gate. **Filled at setup time** from `context.yml`.
 
 - [ ] `npm run lint` passes locally.
 - [ ] `npm run typecheck` passes locally.
-- [ ] `npm test` passes locally.
+- [ ] `npm run test` passes locally.
 - [ ] `npm run build` succeeds locally.
 
 ## Environment & config
@@ -43,7 +42,7 @@ Stack-aware pre-deploy gate. **Filled at setup time** from `context.yml`.
 - [ ] Previous artifact / image / build is still available.
 - [ ] Owner identified for the next 24h.
 
-## Stack-specific notes (Node 20 + static site (HTML/CSS/JS))
+## Stack-specific notes (Node 20 + static site)
 
 
 
