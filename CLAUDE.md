@@ -7,11 +7,8 @@ and current; deep detail belongs in the linked skills and in
 
 ## What this project is
 
-- **Domain:** A minimal static marketing site (a homepage plus an about page) used as
-a throwaway fixture for the workflow-template twin-repo parity test
-(issue dsanchezvalle/workflow-template#67). The site is intentionally
-tiny so issues exercise the workflow, not the implementation.
-- **Stack:** Node 20 + static site (HTML/CSS/JS)
+- **Domain:** A minimal static marketing site used as a throwaway fixture
+- **Stack:** Node 20 + static site
 - **Code language:** en
 - **UI / user-facing language:** en
 - **Hosting / runtime:** 
@@ -23,6 +20,11 @@ Issue → `analyze` → human-approved plan → `start` → `code-review (plan)`
 implement → `code-review (code)` → `verify-sync` → push → PR → merge to
 `develop` → release PR to `main`.
 
+When a request holds several deliverables, `analyze` proposes a split
+first — several issues, or an epic (parent + sub-issues) — approved once;
+small pieces of one area may share a PR, E3 pieces never do (AGENTS.md →
+*Macro triage*).
+
 Branching:
 
 - `main` — production. Protected. Only release PRs from `develop` land here.
@@ -32,6 +34,32 @@ Branching:
 
 Commits: [Conventional Commits](https://www.conventionalcommits.org/).
 
+## Team and touchpoints
+
+Who is involved and where the agent stops for a person. Skills and workflows
+read these lines; edit them here, keep each one on its own line. What every
+value does: [AGENTS.md](AGENTS.md) → *Team mode and touchpoints*. To see the
+values in force: `bash .github/scripts/workflow-config.sh show`.
+
+delivery-mode: team
+
+author: dsanchezvalle
+
+tech-lead: dsanchezvalle
+
+touchpoint-plan: e2-e3
+
+touchpoint-diff: off
+
+touchpoint-lead-request: ask
+
+touchpoint-lead-feedback: ask
+
+agent-attribution: warn
+
+With `delivery-mode: team` the agent never merges, never turns on auto-merge
+and never approves a pull request, whoever asks: the tech lead does.
+
 > **Enforcement gap**: this template does not run commitlint or any
 > hard pre-commit check. Conventional Commits is honored by author
 > discipline plus human PR review. The only automated enforcement is
@@ -40,26 +68,42 @@ Commits: [Conventional Commits](https://www.conventionalcommits.org/).
 > not matching `^(feat|fix|...): ` are silently dropped from the
 > changelog). Authors writing `wip` or `update` commits will produce
 > empty changelog entries.
+>
+> **Never credit an AI agent** in a commit, PR or comment: no agent author,
+> committer or co-author, no `Claude-Session:`, no "Generated with/by …".
+> Cloud sessions may not apply `.claude/settings.json`, which switches this off
+> elsewhere (Codex: `commit_attribution = ""` in `~/.codex/config.toml`), so
+> check `git config user.email` before the first commit and read the PR body
+> back after creating it: [authorship rule](.claude/rules/authorship.md).
+> `no-agent-attribution.yml` fails a PR that breaks it. With
+> `agent-attribution: warn` (*Team and touchpoints*) it only warns.
 
 ## Skill index
 
-Invoke these via natural language; the harness routes by description.
+Invoke these via natural language; the harness routes by description. The
+exception is `review-pack`, which is **manual-only** (`/review-pack`) — it
+carries `disable-model-invocation: true`, so the model never auto-triggers it.
 
-| Skill                                          | When to use                                              |
-| ---------------------------------------------- | -------------------------------------------------------- |
-| [analyze](.claude/skills/analyze.md)           | Triage an issue, classify E0–E3, post a plan.            |
-| [start](.claude/skills/start.md)               | Begin implementation after plan approval.                |
-| [code-review](.claude/skills/code-review.md)   | Review plan (pre-impl) or code (pre-merge).              |
-| [review-pack](.claude/skills/review-pack.md)   | Build a neutral context packet for an external reviewer. |
-| [deploy-pipeline](.claude/skills/deploy-pipeline.md) | Pre-deploy checklist for this stack.                     |
-| [changelog-reporter](.claude/skills/changelog-reporter.md) | Append a date-based changelog entry on merge to develop. |
-| [verify-sync](.claude/skills/verify-sync.md)   | Verify CLAUDE.md / AGENTS.md ↔ workflows are in sync.    |
+| Skill                                                       | When to use                                              |
+| ----------------------------------------------------------- | -------------------------------------------------------- |
+| [analyze](.claude/skills/analyze/SKILL.md)                  | Triage an issue, classify E0–E3, post a plan.            |
+| [start](.claude/skills/start/SKILL.md)                      | Begin implementation after plan approval.                |
+| [code-review](.claude/skills/code-review/SKILL.md)          | Review plan (pre-impl) or code (pre-merge).              |
+| [lead-review](.claude/skills/lead-review/SKILL.md)          | Team mode: ask the tech lead for a review; bring their comments back and act on them. |
+| [resume](.claude/skills/resume/SKILL.md)                    | Read-only: rehydrate an in-flight issue and report the next step. |
+| [review-pack](.claude/skills/review-pack/SKILL.md)          | Build a neutral context packet for an external reviewer (manual `/review-pack`). |
+| [deploy-pipeline](.claude/skills/deploy-pipeline/SKILL.md)  | Pre-deploy checklist for this stack.                     |
+| [changelog-reporter](.claude/skills/changelog-reporter/SKILL.md) | Append a date-based changelog entry on merge to develop. |
+| [verify-sync](.claude/skills/verify-sync/SKILL.md)          | Verify CLAUDE.md / AGENTS.md ↔ workflows are in sync.    |
+
+`start` writes code through the [implementer](.claude/agents/implementer.md)
+subagent.
 
 ## Project conventions
 
 - **Lint:** `npm run lint`
 - **Typecheck:** `npm run typecheck`
-- **Test:** `npm test`
+- **Test:** `npm run test`
 - **Build:** `npm run build`
 - **Run dev:** `npm run dev`
 
@@ -69,7 +113,7 @@ Hot paths (read these before changing them): src
 
 `analyze` classifies every issue:
 
-- **E0** — direct guidance, no plan needed (typos, single-line fixes, doc tweaks).
+- **E0** — direct guidance + a `Verify:` line, no plan (typos, single-line fixes, doc tweaks).
 - **E1** — short plan (≤5 bullets). Single file or small isolated change.
 - **E2** — standard plan. Multi-file change within one domain.
 - **E3** — full plan + business-impact section. Triggered for any issue
@@ -79,10 +123,48 @@ Hot paths (read these before changing them): src
 > invocation — no re-setup needed. Add new high-blast-radius areas as
 > they emerge, remove ones that no longer apply.
 
+Every E1–E3 plan ends with a **completion contract** — `Acceptance`,
+`Out of scope`, `Verify` — that defines "done" before coding (see `analyze`).
+
+Every plan also ends with `Exec: <model>/<effort>`, the profile that writes
+the code (`sonnet/medium` or `sonnet/high`). Edit it before approving if you
+want another. Table and rules: [AGENTS.md](AGENTS.md) → *Model and effort per
+phase*.
+
+Fable is never used unless you switch it on here: set the line below to
+`fable` and `analyze` may plan with it and propose it for E3 and
+business-logic work. Set it back to `off` when done:
+
+premium-model: off
+
+## Adversarial review (opt-in)
+
+`start` can run a bounded adversarial review before the push (E2, E3 and
+keyword-boosted E1): an independent reviewer judges the whole diff, each
+verdict is recorded on the issue, and the maintainer is asked only for a
+stop category. An E3 plan also gets one non-blocking second opinion before
+you approve it. Off by default. To opt in, set the value on the line
+below to `codex`. The reviewer CLI, installed and logged in where `start`
+runs, is the first choice; without it `start` asks the reviewer on the PR
+(`@codex review`), and with neither it goes on and records that no review
+ran — a missing reviewer never blocks:
+
+adversarial-reviewer: codex
+
+Rounds default to 2; a plan may set `adversarial-rounds: <n>` (1–3) in the
+approved plan comment.
+
+**Foundational principles** — what a review-driven change must never
+break here (a breach stops the loop for the maintainer). List them, or
+leave `none`:
+
+- none
+
 ## What to NOT do here
 
 - Do not bypass `start` to commit directly. The orchestration enforces review.
 - Do not change branch protections or CI workflows without an issue.
+- Do not merge a pull request in team mode.
 - Do not introduce dependencies without justifying them in the plan.
 
 ## Pointers
