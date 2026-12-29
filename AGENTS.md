@@ -165,6 +165,11 @@ push ─► auto-pr opens a DRAFT PR, assigned to the author
   with evidence. A comment by the tech lead is never declined by the agent:
   when it looks wrong, the evidence goes to the author, who decides what to
   answer.
+- GitHub holds the checks of a PR opened by `auto-pr` (`action_required`)
+  until a person presses *Approve workflows to run* on the PR, or until the
+  next push by a person. Held checks are not green: ask the author.
+- Turning team mode on later takes more than the `CLAUDE.md` line: the denies
+  for merging and approving must also be in `.claude/settings.json`.
 - A draft PR is the author's; a PR that is ready with the tech lead requested
   is the lead's. Those two GitHub states are the signal; no label is added.
 - Records on the issue: `[lead review r<n>] <APPROVED | CHANGES REQUESTED |
@@ -189,7 +194,7 @@ the refused commands. `.github/scripts/epic.sh` works unchanged.
 | `gh pr checks N` | `gh api repos/{owner}/{repo}/commits/<head sha>/check-runs` |
 | `gh pr create` (fallback only) | `gh api repos/{owner}/{repo}/pulls -f title=… -f head=… -f base=develop -f body=…` (draft: `-F draft=true`) |
 | `gh pr edit N --body B` | `gh api -X PATCH repos/{owner}/{repo}/pulls/N -f body=B` |
-| `gh pr ready N` | `gh api -X POST repos/{owner}/{repo}/pulls/N/ccr/ready_for_review` |
+| `gh pr ready N` | `gh api -X POST repos/{owner}/{repo}/pulls/N/ccr/ready_for_review` (only cloud sessions have it; if refused, ask the author to press *Ready for review* on the PR) |
 | `gh run list` | `gh api 'repos/{owner}/{repo}/actions/runs?branch=<branch>'` |
 
 - **Board:** apply the label only; `project-status-labeled.yml` moves the card.

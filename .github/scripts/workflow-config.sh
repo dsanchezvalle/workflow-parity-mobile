@@ -46,15 +46,18 @@ spec() { # key → "<valid regex> <default> <careful value>"
 get() {
   local key="$1" valid default careful found count
   read -r valid default careful <<< "$(spec "$key")"
-  # A line of its own: `key: value`, optionally a bullet or in backticks.
+  # A line of its own: `key: value`, optionally a bullet or in backticks. The
+  # `=` keeps an empty value visible. auto-pr.yml and no-agent-attribution.yml
+  # read the same way: change the three together.
   found=$(tr -d '\r' < "$FILE" 2>/dev/null \
-    | sed -nE "s/^[[:space:]]*([-*][[:space:]]+)?\`?$key:[[:space:]]*@?([^\`]*)\`?[[:space:]]*\$/\2/p" \
+    | sed -nE "s/^[[:space:]]*([-*][[:space:]]+)?\`?$key:[[:space:]]*@?([^\`]*)\`?[[:space:]]*\$/=\2/p" \
     | sed -E 's/[[:space:]]+$//')
   count=$(printf '%s' "$found" | grep -c '')
   if [ "$count" -eq 0 ]; then VALUE="$default"; return; fi
   if [ "$count" -gt 1 ]; then
     warn "'$key' appears $count times in CLAUDE.md; using '$careful'"; VALUE="$careful"; return
   fi
+  found="${found#=}"
   case "$key" in author|tech-lead) ;; *) found=$(printf '%s' "$found" | tr '[:upper:]' '[:lower:]') ;; esac
   if printf '%s' "$found" | grep -qxE "$valid"; then VALUE="$found"
   else warn "'$key: $found' is not valid; using '$careful'"; VALUE="$careful"; fi

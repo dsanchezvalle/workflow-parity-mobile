@@ -165,20 +165,21 @@ jobs:
           # Settings are read as data from the default branch, and from the
           # pushed branch only while the default one does not have them yet
           # (the PR that installs this workflow).
-          # A repeated or invalid line counts as team, as in workflow-config.sh.
+          # Prints one `=value` per line found. A repeated, empty or invalid
+          # mode counts as team, as in workflow-config.sh.
           setting() {
             local ref value
             for ref in "origin/$DEFAULT_BRANCH" HEAD; do
               value="$(git show "$ref:CLAUDE.md" 2>/dev/null | tr -d '\r' \
-                | sed -nE "s/^[[:space:]]*([-*][[:space:]]+)?\`?$1:[[:space:]]*@?([^\`]*)\`?[[:space:]]*\$/\2/p" \
+                | sed -nE "s/^[[:space:]]*([-*][[:space:]]+)?\`?$1:[[:space:]]*@?([^\`]*)\`?[[:space:]]*\$/=\2/p" \
                 | sed -E 's/[[:space:]]+$//')" || value=""
               if [ -n "$value" ]; then printf '%s\n' "$value"; return 0; fi
             done
           }
           MODE="$(setting delivery-mode | tr '[:upper:]' '[:lower:]')"
           case "$MODE" in
-            ""|solo) MODE=solo ;;
-            team) ;;
+            ""|=solo) MODE=solo ;;
+            =team) MODE=team ;;
             *) echo "::warning::CLAUDE.md: delivery-mode is invalid or repeated; using team."; MODE=team ;;
           esac
           CREATE=(gh pr create --base develop --head "$BRANCH" --title "$TITLE" --body "$BODY")
@@ -190,7 +191,7 @@ jobs:
             echo "::warning::could not open a draft PR; trying a regular one."
             "${CREATE[@]}"
           fi
-          AUTHOR="$(setting author)"
+          AUTHOR="$(setting author)"; AUTHOR="${AUTHOR#=}"
           if [[ "$AUTHOR" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] && [ "$AUTHOR" != "none" ]; then
             gh pr edit "$BRANCH" --add-assignee "$AUTHOR" \
               || echo "::warning::could not assign the PR to $AUTHOR."

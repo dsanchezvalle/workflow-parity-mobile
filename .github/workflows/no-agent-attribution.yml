@@ -18,8 +18,8 @@
 #
 # `agent-attribution: warn` in CLAUDE.md turns every failure into a warning,
 # for a team that is fine with these marks. Read from the base branch, so a PR
-# cannot switch its own check off; from the PR only while the base branch has
-# no such line yet.
+# cannot switch its own check off; from the PR only when it is the one that
+# installs this workflow (the base branch does not have the file yet).
 #
 # Prevention lives elsewhere: `.claude/settings.json` turns Claude Code's
 # attribution off where that file is read, `.claude/rules/authorship.md`
@@ -71,9 +71,13 @@ jobs:
 
           pr=$(gh api "repos/$REPO/pulls/$PR")
           policy=""
-          for ref in "$(jq -r .base.sha <<< "$pr")" "$(jq -r .head.sha <<< "$pr")"; do
+          base=$(jq -r .base.sha <<< "$pr"); refs=("$base")
+          if ! gh api "repos/$REPO/contents/.github/workflows/no-agent-attribution.yml?ref=$base" >/dev/null 2>&1; then
+            refs+=("$(jq -r .head.sha <<< "$pr")")
+          fi
+          for ref in "${refs[@]}"; do
             doc=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPO/contents/CLAUDE.md?ref=$ref" 2>/dev/null) || doc=""
-            policy=$(tr -d '\r' <<< "$doc" | sed -nE 's/^[[:space:]]*([-*][[:space:]]+)?`?agent-attribution:[[:space:]]*([^`]*)`?[[:space:]]*$/\2/p' | sed -E 's/[[:space:]]+$//')
+            policy=$(tr -d '\r' <<< "$doc" | sed -nE 's/^[[:space:]]*([-*][[:space:]]+)?`?agent-attribution:[[:space:]]*([^`]*)`?[[:space:]]*$/=\2/p' | sed -E 's/[[:space:]]+$//')
             [ -z "$policy" ] || break
           done
           # Only one plain `warn` relaxes it: a repeated or invalid line still blocks.
@@ -113,7 +117,7 @@ jobs:
                 elif [[ $text =~ $loose ]]; then level=warning
                 fi ;;
             esac
-            if [[ $level == error && $policy == warn ]]; then level=warning; fi
+            if [[ $level == error && $policy == "=warn" ]]; then level=warning; fi
             case $level in
               error) echo "::error::$where credits an AI agent: $text"; fail=1 ;;
               warning) echo "::warning::$where mentions an AI agent mark; not blocking: $text" ;;

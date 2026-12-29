@@ -123,8 +123,10 @@ prints `team`): rows 4 and 10 change, and "merge" is always the tech lead's.
 
 - *Row 4, draft PR.* It is the author's turn. Checks green and the first
   review over → `/lead-review request #PR`. Otherwise name what is missing.
-- *Row 8, threads.* Unanswered comments by the `tech-lead` account →
-  `/lead-review #PR`.
+- *Row 8, threads.* Before row 9, read the three places where the
+  `tech-lead` account can write (reviews, line comments, general comments:
+  `lead-review` B.1). A `CHANGES_REQUESTED` verdict or any comment not yet
+  answered, with or without an open thread → `/lead-review #PR`.
 - *Row 10, green and no open threads.* Tech lead not requested →
   `/lead-review request #PR`. Requested and silent → waiting for the lead.
   Approved on the current head → the lead merges. Approved on an older

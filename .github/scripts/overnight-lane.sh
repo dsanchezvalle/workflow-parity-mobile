@@ -92,11 +92,16 @@ for bin in git gh jq; do
   command -v "$bin" >/dev/null 2>&1 || die "$E_TOOL" "required tool missing: $bin"
 done
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "$E_TOOL" "not inside a git repository"
+# Before the cd: the script may have been called by a relative path.
+CONFIG="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/workflow-config.sh"
 cd "$ROOT" || die "$E_TOOL" "cannot cd to $ROOT"
-# Team mode: only the tech lead merges, so nothing here may run.
-if [ "$(bash "$(dirname "${BASH_SOURCE[0]}")/workflow-config.sh" get delivery-mode 2>/dev/null)" = team ]; then
-  die "$E_USAGE" "off in team mode (CLAUDE.md → delivery-mode: team): only the tech lead merges"
-fi
+# Team mode: only the tech lead merges, so nothing here may run. Without a
+# clear `solo` it does not run either.
+case "$(bash "$CONFIG" get delivery-mode 2>/dev/null)" in
+  solo) ;;
+  team) die "$E_USAGE" "off in team mode (CLAUDE.md → delivery-mode: team): only the tech lead merges" ;;
+  *) die "$E_TOOL" "cannot read delivery-mode ($CONFIG missing?)" ;;
+esac
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/overnight-lane.XXXXXX")" || die "$E_TOOL" "mktemp failed"
 trap 'rm -rf "$WORK"' EXIT
 WT_ROOT="${LANE_WORKTREES:-$HOME/.workflow-lane/$(basename "$ROOT")}"

@@ -24,7 +24,9 @@ to set. When a `gh` command below is refused, use the REST form in AGENTS.md →
 ## A. `request #PR` — ask for the review
 
 1. **Is it worth the lead's time?** Check, and fix or report what fails:
-   - every check on the head commit is green;
+   - every check on the head commit is green. Held checks
+     (`action_required`) are not: ask the author to press *Approve workflows
+     to run* on the PR, never do it for them;
    - the first review is over: the issue's state comment says `step closed`,
      or `reviewer: not run: <cause>`, or the repo did not opt in;
    - no unresolved review thread is waiting for an answer from this side;
@@ -86,7 +88,9 @@ to set. When a `gh` command below is refused, use the REST form in AGENTS.md →
    touch an E3 domain or are larger than the original change, offer the
    author one more round of the first review.
 6. **Push** to the same branch: never force, never amend what the lead has
-   already read.
+   already read. With `touchpoint-diff: on`, first show the author the
+   finished change and wait for their yes (`start` step 7 → *Touchpoint*),
+   also when the feedback touchpoint is `auto`.
 7. **Answer each comment** in its own thread, one or two lines, in the
    language the lead used: `Done in <short sha>: <what changed>`, or the
    answer the author accepted.
